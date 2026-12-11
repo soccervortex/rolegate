@@ -1,26 +1,26 @@
 import {
-  Client, GatewayIntentBits, REST, Routes, SlashCommandBuilder, PermissionFlagsBits,
-  ActionRowBuilder, ButtonBuilder, ButtonStyle, MessageFlags,
+  Client, GatewayIntentBits, REST, Routes, SlashCommandBuilder, PermissionFlagsBits, MessageFlags,
 } from "discord.js";
-import type Stripe from "stripe";
-import { randomUUID } from "crypto";
 import { Store } from "./store";
-import { createCheckoutUrl, createPlanPrice } from "./stripe";
+import { makeRole, listRoles, chooseRole, roleStatus } from "./commands";
 import type { RoleActions } from "./webhook";
 
 export function createBot(opts: {
-  token: string; clientId: string; stripe: Stripe; store: Store;
+  token: string; clientId: string; store: Store;
 }) {
-  const { token, clientId, stripe, store } = opts;
+  const { token, clientId, store } = opts;
   const client = new Client({ intents: [GatewayIntentBits.Guilds] });
 
   const commands = [
-    new SlashCommandBuilder().setName("rol-maken").setDescription("Maak een betaalde rol aan")
-      .setDefaultMemberPermissions(PermissionFlagsBits.Administrator)
+    new SlashCommandBuilder().setName("rol-maken").setDescription("Maak een betaalde rol aan (beheerders)")
+      .setDefaultMemberPermissions(PermissionFlagsBits.Administrator).setDMPermission(false)
       .addStringOption((o) => o.setName("naam").setDescription("Rolnaam").setRequired(true))
       .addNumberOption((o) => o.setName("prijs").setDescription("Prijs per maand in euro").setMinValue(0.5).setRequired(true))
       .addRoleOption((o) => o.setName("rol").setDescription("Discord-rol bij betaling").setRequired(true)),
-    new SlashCommandBuilder().setName("rol-kiezen").setDescription("Toon de betaalde rollen"),
+    new SlashCommandBuilder().setName("rol-lijst").setDescription("Toon de beschikbare betaalde rollen").setDMPermission(false),
+    new SlashCommandBuilder().setName("rol-kiezen").setDescription("Kies een betaalde rol").setDMPermission(false)
+      .addStringOption((o) => o.setName("naam").setDescription("Naam van de rol").setRequired(true).setAutocomplete(true)),
+    new SlashCommandBuilder().setName("rol-status").setDescription("Toon welke betaalde rol jij hebt").setDMPermission(false),
   ].map((c) => c.toJSON());
 
   async function findGuild(roleId: string, guildId?: string) {
@@ -32,6 +32,7 @@ export function createBot(opts: {
     throw new Error(`Geen server gevonden voor rol ${roleId}`);
   }
 
+  // TODO(Stripe): de webhook (handleEvent) roept grant/revoke aan bij betaling/opzegging.
   const roles: RoleActions = {
     async grant(discordId, roleId, guildId) {
       const m = await (await findGuild(roleId, guildId)).members.fetch(discordId);
@@ -47,41 +48,33 @@ export function createBot(opts: {
     await new REST().setToken(token).put(Routes.applicationCommands(clientId), { body: commands });
     client.on("interactionCreate", async (i) => {
       try {
-        if (i.isChatInputCommand() && i.commandName === "rol-maken") {
+        if (i.isAutocomplete() && i.guildId) {
+          const q = i.options.getFocused().toLowerCase();
+          await i.respond(store.plansForGuild(i.guildId).filter((p) => p.name.toLowerCase().includes(q))
+            .slice(0, 25).map((p) => ({ name: p.name, value: p.name })));
+          return;
+        }
+        if (!i.isChatInputCommand()) return;
+        const eph = { flags: MessageFlags.Ephemeral } as const;
+        if (!i.guildId) {
+          await i.reply({ content: "Gebruik dit op een server.", ...eph });
+          return;
+        }
+        if (i.commandName === "rol-maken") {
           if (!i.memberPermissions?.has(PermissionFlagsBits.Administrator)) {
-            await i.reply({ content: "Alleen beheerders.", flags: MessageFlags.Ephemeral });
+            await i.reply({ content: "Alleen beheerders.", ...eph });
             return;
           }
-          await i.deferReply({ flags: MessageFlags.Ephemeral });
-          const name = i.options.getString("naam", true);
-          const cents = Math.round(i.options.getNumber("prijs", true) * 100);
-          const role = i.options.getRole("rol", true);
-          const stripePriceId = await createPlanPrice(stripe, name, cents);
-          store.addPlan({ id: randomUUID(), guildId: i.guildId ?? undefined, name, priceCents: cents, discordRoleId: role.id, stripePriceId });
-          await i.editReply(`Betaalde rol "${name}" aangemaakt: EUR ${(cents / 100).toFixed(2)} per maand.`);
-        } else if (i.isChatInputCommand() && i.commandName === "rol-kiezen") {
-          const plans = store.plans().filter((p) => !p.guildId || p.guildId === i.guildId).slice(0, 25);
-          if (!plans.length) {
-            await i.reply({ content: "Er zijn nog geen betaalde rollen.", flags: MessageFlags.Ephemeral });
-            return;
-          }
-          const rows: ActionRowBuilder<ButtonBuilder>[] = [];
-          for (let k = 0; k < plans.length; k += 5) {
-            rows.push(new ActionRowBuilder<ButtonBuilder>().addComponents(
-              plans.slice(k, k + 5).map((p) => new ButtonBuilder().setCustomId(`kies:${p.id}`)
-                .setLabel(`${p.name} (EUR ${(p.priceCents / 100).toFixed(2)}/mnd)`).setStyle(ButtonStyle.Primary)),
-            ));
-          }
-          await i.reply({ content: "Kies een rol:", components: rows, flags: MessageFlags.Ephemeral });
-        } else if (i.isButton() && i.customId.startsWith("kies:")) {
-          const plan = store.getPlan(i.customId.slice(5));
-          if (!plan) {
-            await i.reply({ content: "Rol niet gevonden.", flags: MessageFlags.Ephemeral });
-            return;
-          }
-          await i.deferReply({ flags: MessageFlags.Ephemeral });
-          const url = await createCheckoutUrl(stripe, plan, i.user.id);
-          await i.editReply(`Betaal met iDEAL: ${url}`);
+          // TODO(Stripe): hier ook een Stripe-product/prijs aanmaken (createPlanPrice) en stripePriceId opslaan.
+          await i.reply({ content: makeRole(store, i.guildId, i.options.getString("naam", true),
+            i.options.getNumber("prijs", true), i.options.getRole("rol", true).id), ...eph });
+        } else if (i.commandName === "rol-lijst") {
+          await i.reply({ content: listRoles(store, i.guildId), ...eph });
+        } else if (i.commandName === "rol-kiezen") {
+          // TODO(Stripe): hier een Checkout-link maken (createCheckoutUrl) en naar het lid sturen.
+          await i.reply({ content: chooseRole(store, i.guildId, i.user.id, i.options.getString("naam", true)), ...eph });
+        } else if (i.commandName === "rol-status") {
+          await i.reply({ content: roleStatus(store, i.guildId, i.user.id), ...eph });
         }
       } catch (e) {
         console.error(e);

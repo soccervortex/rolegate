@@ -6,7 +6,7 @@ export interface Plan {
   name: string;
   priceCents: number;
   discordRoleId: string;
-  stripePriceId: string;
+  stripePriceId?: string; // TODO(Stripe): wordt pas gevuld als Stripe is gekoppeld
   guildId?: string;
 }
 
@@ -17,9 +17,17 @@ export interface Member {
   subscriptionId?: string;
 }
 
+export interface Choice {
+  discordId: string;
+  guildId: string;
+  planId: string;
+  at: number;
+}
+
 interface Data {
   plans: Plan[];
   members: Member[];
+  choices?: Choice[];
 }
 
 export class Store {
@@ -46,6 +54,21 @@ export class Store {
   }
   getPlan(id: string) {
     return this.data.plans.find((p) => p.id === id);
+  }
+  plansForGuild(guildId: string) {
+    return this.data.plans.filter((p) => !p.guildId || p.guildId === guildId);
+  }
+  setChoice(c: Choice) {
+    const list = (this.data.choices ??= []).filter((x) => !(x.discordId === c.discordId && x.guildId === c.guildId));
+    list.push(c);
+    this.data.choices = list;
+    this.save();
+  }
+  getChoice(discordId: string, guildId: string) {
+    return (this.data.choices ?? []).find((x) => x.discordId === discordId && x.guildId === guildId);
+  }
+  membersOf(discordId: string) {
+    return this.data.members.filter((m) => m.discordId === discordId);
   }
   upsertMember(m: Member) {
     const i = this.data.members.findIndex((x) => x.discordId === m.discordId && x.planId === m.planId);

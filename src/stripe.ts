@@ -13,6 +13,7 @@ export async function createPlanPrice(stripe: Stripe, name: string, priceCents: 
 }
 
 export async function createCheckoutUrl(stripe: Stripe, plan: Plan, discordId: string) {
+  if (!plan.stripePriceId) throw new Error("Rol heeft nog geen Stripe-prijs");
   const metadata = { discordId, planId: plan.id };
   const session = await stripe.checkout.sessions.create({
     mode: "subscription",
