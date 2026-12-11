@@ -41,8 +41,8 @@ export async function createCheckoutUrl(stripe: Stripe, plan: Plan, discordId: s
         ? { application_fee_percent: feePercent(), transfer_data: { destination: connectedAccountId } }
         : {}),
     },
-    success_url: process.env.CHECKOUT_SUCCESS_URL || "https://checkout.stripe.com/success",
-    cancel_url: process.env.CHECKOUT_CANCEL_URL || "https://checkout.stripe.com/cancel",
+    success_url: process.env.CHECKOUT_SUCCESS_URL || "https://rolegate-stripe-webhook.stratahost.xyz/",
+    cancel_url: process.env.CHECKOUT_CANCEL_URL || "https://rolegate-stripe-webhook.stratahost.xyz/",
   });
   return session.url as string;
 }
@@ -60,7 +60,7 @@ export async function createOnboardingUrl(stripe: Stripe, store: Store, discordI
     accountId = acc.id;
     store.setAccount(discordId, accountId);
   }
-  const base = process.env.CHECKOUT_SUCCESS_URL || "https://checkout.stripe.com/success";
+  const base = process.env.CHECKOUT_SUCCESS_URL || "https://rolegate-stripe-webhook.stratahost.xyz/";
   const link = await stripe.accountLinks.create({
     account: accountId, type: "account_onboarding", refresh_url: base, return_url: base,
   });

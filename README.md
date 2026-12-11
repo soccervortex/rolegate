@@ -48,7 +48,7 @@ Lokaal testen: `stripe listen --forward-to localhost:3000/stripe/webhook` (Strip
 - Opslag is een JSON-bestand (`data/store.json`) met rollen en leden; een database komt later.
 - Een Checkout-sessie wordt per lid aangemaakt (die bevat het Discord-ID), niet bij het aanmaken van de rol. Bij het aanmaken wordt het Stripe-product en de prijs gemaakt.
 - iDEAL kan niet zelf terugkerend afschrijven: Stripe zet bij een abonnement via iDEAL automatisch een SEPA-incasso op voor de volgende maanden.
-- De `success_url` en `cancel_url` staan op een Stripe-pagina; pas ze aan in `src/stripe.ts` naar je eigen pagina.
+- De `success_url` en `cancel_url` vallen standaard terug op https://rolegate-stripe-webhook.stratahost.xyz/ ; overschrijf ze met `CHECKOUT_SUCCESS_URL` en `CHECKOUT_CANCEL_URL` (of pas ze aan in `src/stripe.ts`).
 - Stripe-pakket is vastgezet op versie 18 omdat nieuwere typeringen `payment_method_types` niet meer kennen.
 
 ## Betalen en Stripe Connect
