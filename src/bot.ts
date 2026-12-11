@@ -5,6 +5,7 @@ import { Store } from "./store";
 import { makeRole, listRoles, choosePlan, roleStatus } from "./commands";
 import type Stripe from "stripe";
 import { ensurePlanPrice, createCheckoutUrl, createOnboardingUrl } from "./stripe";
+import { checkoutEmbed, onboardingEmbed, successEmbed, errorEmbed, infoEmbed } from "./embeds";
 import type { RoleActions } from "./webhook";
 
 export function createBot(opts: {
@@ -39,6 +40,7 @@ export function createBot(opts: {
     async grant(discordId, roleId, guildId) {
       const m = await (await findGuild(roleId, guildId)).members.fetch(discordId);
       await m.roles.add(roleId);
+      await m.send({ embeds: [successEmbed(roleId)] }).catch(() => {});
     },
     async revoke(discordId, roleId, guildId) {
       const m = await (await findGuild(roleId, guildId)).members.fetch(discordId);
@@ -59,40 +61,40 @@ export function createBot(opts: {
         if (!i.isChatInputCommand()) return;
         const eph = { flags: MessageFlags.Ephemeral } as const;
         if (!i.guildId) {
-          await i.reply({ content: "Gebruik dit op een server.", ...eph });
+          await i.reply({ embeds: [errorEmbed("Gebruik dit op een server.")], ...eph });
           return;
         }
         if (i.commandName === "rol-maken") {
           if (!i.memberPermissions?.has(PermissionFlagsBits.Administrator)) {
-            await i.reply({ content: "Alleen beheerders.", ...eph });
+            await i.reply({ embeds: [errorEmbed("Alleen beheerders.")], ...eph });
             return;
           }
-          await i.reply({ content: makeRole(store, i.guildId, i.options.getString("naam", true),
-            i.options.getNumber("prijs", true), i.options.getRole("rol", true).id, i.user.id), ...eph });
+          await i.reply({ embeds: [infoEmbed("Rol aangemaakt", makeRole(store, i.guildId, i.options.getString("naam", true),
+            i.options.getNumber("prijs", true), i.options.getRole("rol", true).id, i.user.id))], ...eph });
         } else if (i.commandName === "rol-lijst") {
-          await i.reply({ content: listRoles(store, i.guildId), ...eph });
+          await i.reply({ embeds: [infoEmbed("Beschikbare rollen", listRoles(store, i.guildId))], ...eph });
         } else if (i.commandName === "rol-kiezen") {
-          if (!stripe) { await i.reply({ content: "Betalen is nog niet ingesteld.", ...eph }); return; }
+          if (!stripe) { await i.reply({ embeds: [errorEmbed("Betalen is nog niet ingesteld.")], ...eph }); return; }
           const plan = choosePlan(store, i.guildId, i.user.id, i.options.getString("naam", true));
-          if (!plan) { await i.reply({ content: "Die rol bestaat niet. Gebruik /rol-lijst om de rollen te zien.", ...eph }); return; }
+          if (!plan) { await i.reply({ embeds: [errorEmbed("Die rol bestaat niet. Gebruik /rol-lijst om de rollen te zien.")], ...eph }); return; }
           await i.deferReply(eph);
           await ensurePlanPrice(stripe, store, plan);
           const owner = plan.ownerDiscordId ? store.getAccount(plan.ownerDiscordId) : undefined;
           const url = await createCheckoutUrl(stripe, plan, i.user.id, owner);
-          await i.editReply(`Betaal voor "${plan.name}" via deze link: ${url}`);
+          await i.editReply({ embeds: [checkoutEmbed(plan.name, url)] });
         } else if (i.commandName === "rol-verkopen") {
-          if (!stripe) { await i.reply({ content: "Betalen is nog niet ingesteld.", ...eph }); return; }
+          if (!stripe) { await i.reply({ embeds: [errorEmbed("Betalen is nog niet ingesteld.")], ...eph }); return; }
           await i.deferReply(eph);
-          await i.editReply(`Koppel je Stripe-account via: ${await createOnboardingUrl(stripe, store, i.user.id)}`);
+          await i.editReply({ embeds: [onboardingEmbed(await createOnboardingUrl(stripe, store, i.user.id))] });
         } else if (i.commandName === "rol-status") {
-          await i.reply({ content: roleStatus(store, i.guildId, i.user.id), ...eph });
+          await i.reply({ embeds: [infoEmbed("Jouw rol", roleStatus(store, i.guildId, i.user.id))], ...eph });
         }
       } catch (e) {
         console.error(e);
         if (i.isRepliable()) {
-          const msg = "Er ging iets mis.";
+          const msg = { embeds: [errorEmbed()] };
           if (i.deferred || i.replied) await i.editReply(msg).catch(() => {});
-          else await i.reply({ content: msg, flags: MessageFlags.Ephemeral }).catch(() => {});
+          else await i.reply({ ...msg, flags: MessageFlags.Ephemeral }).catch(() => {});
         }
       }
     });
