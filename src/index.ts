@@ -12,13 +12,11 @@ function env(name: string): string {
 
 async function main() {
   const store = new Store(process.env.DATA_FILE || "data/store.json");
-  const bot = createBot({
-    token: env("DISCORD_TOKEN"), clientId: env("DISCORD_CLIENT_ID"), store,
-  });
+  const stripe = process.env.STRIPE_SECRET_KEY ? new Stripe(process.env.STRIPE_SECRET_KEY) : undefined;
+  const token = process.env.DISCORD_BOT_TOKEN || env("DISCORD_TOKEN");
+  const bot = createBot({ token, clientId: env("DISCORD_CLIENT_ID"), store, stripe });
   await bot.start();
-  // TODO(Stripe): als laatste stap de webhook weer aanzetten (STRIPE_SECRET_KEY en STRIPE_WEBHOOK_SECRET).
-  if (process.env.STRIPE_SECRET_KEY && process.env.STRIPE_WEBHOOK_SECRET) {
-    const stripe = new Stripe(process.env.STRIPE_SECRET_KEY);
+  if (stripe && process.env.STRIPE_WEBHOOK_SECRET) {
     const port = Number(process.env.PORT) || 3000;
     createApp(stripe, process.env.STRIPE_WEBHOOK_SECRET, store, bot.roles).listen(port, () =>
       console.log(`Webhook luistert op poort ${port}`));

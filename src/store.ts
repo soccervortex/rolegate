@@ -6,8 +6,9 @@ export interface Plan {
   name: string;
   priceCents: number;
   discordRoleId: string;
-  stripePriceId?: string; // TODO(Stripe): wordt pas gevuld als Stripe is gekoppeld
+  stripePriceId?: string;
   guildId?: string;
+  ownerDiscordId?: string; // verkoper; als die een Connect-account heeft gaat de opbrengst daarheen
 }
 
 export interface Member {
@@ -28,6 +29,7 @@ interface Data {
   plans: Plan[];
   members: Member[];
   choices?: Choice[];
+  accounts?: { discordId: string; accountId: string }[];
 }
 
 export class Store {
@@ -66,6 +68,19 @@ export class Store {
   }
   getChoice(discordId: string, guildId: string) {
     return (this.data.choices ?? []).find((x) => x.discordId === discordId && x.guildId === guildId);
+  }
+  getAccount(discordId: string) {
+    return (this.data.accounts ?? []).find((a) => a.discordId === discordId)?.accountId;
+  }
+  setAccount(discordId: string, accountId: string) {
+    const l = (this.data.accounts ??= []).filter((a) => a.discordId !== discordId);
+    l.push({ discordId, accountId });
+    this.data.accounts = l;
+    this.save();
+  }
+  setPlanPrice(planId: string, stripePriceId: string) {
+    const p = this.getPlan(planId);
+    if (p) { p.stripePriceId = stripePriceId; this.save(); }
   }
   membersOf(discordId: string) {
     return this.data.members.filter((m) => m.discordId === discordId);

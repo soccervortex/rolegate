@@ -2,13 +2,15 @@ import {
   Client, GatewayIntentBits, REST, Routes, SlashCommandBuilder, PermissionFlagsBits, MessageFlags,
 } from "discord.js";
 import { Store } from "./store";
-import { makeRole, listRoles, chooseRole, roleStatus } from "./commands";
+import { makeRole, listRoles, choosePlan, roleStatus } from "./commands";
+import type Stripe from "stripe";
+import { ensurePlanPrice, createCheckoutUrl, createOnboardingUrl } from "./stripe";
 import type { RoleActions } from "./webhook";
 
 export function createBot(opts: {
-  token: string; clientId: string; store: Store;
+  token: string; clientId: string; store: Store; stripe?: Stripe;
 }) {
-  const { token, clientId, store } = opts;
+  const { token, clientId, store, stripe } = opts;
   const client = new Client({ intents: [GatewayIntentBits.Guilds] });
 
   const commands = [
@@ -20,6 +22,7 @@ export function createBot(opts: {
     new SlashCommandBuilder().setName("rol-lijst").setDescription("Toon de beschikbare betaalde rollen").setDMPermission(false),
     new SlashCommandBuilder().setName("rol-kiezen").setDescription("Kies een betaalde rol").setDMPermission(false)
       .addStringOption((o) => o.setName("naam").setDescription("Naam van de rol").setRequired(true).setAutocomplete(true)),
+    new SlashCommandBuilder().setName("rol-verkopen").setDescription("Koppel je Stripe-account om zelf uitbetaald te krijgen").setDMPermission(false),
     new SlashCommandBuilder().setName("rol-status").setDescription("Toon welke betaalde rol jij hebt").setDMPermission(false),
   ].map((c) => c.toJSON());
 
@@ -32,7 +35,6 @@ export function createBot(opts: {
     throw new Error(`Geen server gevonden voor rol ${roleId}`);
   }
 
-  // TODO(Stripe): de webhook (handleEvent) roept grant/revoke aan bij betaling/opzegging.
   const roles: RoleActions = {
     async grant(discordId, roleId, guildId) {
       const m = await (await findGuild(roleId, guildId)).members.fetch(discordId);
@@ -65,14 +67,23 @@ export function createBot(opts: {
             await i.reply({ content: "Alleen beheerders.", ...eph });
             return;
           }
-          // TODO(Stripe): hier ook een Stripe-product/prijs aanmaken (createPlanPrice) en stripePriceId opslaan.
           await i.reply({ content: makeRole(store, i.guildId, i.options.getString("naam", true),
-            i.options.getNumber("prijs", true), i.options.getRole("rol", true).id), ...eph });
+            i.options.getNumber("prijs", true), i.options.getRole("rol", true).id, i.user.id), ...eph });
         } else if (i.commandName === "rol-lijst") {
           await i.reply({ content: listRoles(store, i.guildId), ...eph });
         } else if (i.commandName === "rol-kiezen") {
-          // TODO(Stripe): hier een Checkout-link maken (createCheckoutUrl) en naar het lid sturen.
-          await i.reply({ content: chooseRole(store, i.guildId, i.user.id, i.options.getString("naam", true)), ...eph });
+          if (!stripe) { await i.reply({ content: "Betalen is nog niet ingesteld.", ...eph }); return; }
+          const plan = choosePlan(store, i.guildId, i.user.id, i.options.getString("naam", true));
+          if (!plan) { await i.reply({ content: "Die rol bestaat niet. Gebruik /rol-lijst om de rollen te zien.", ...eph }); return; }
+          await i.deferReply(eph);
+          await ensurePlanPrice(stripe, store, plan);
+          const owner = plan.ownerDiscordId ? store.getAccount(plan.ownerDiscordId) : undefined;
+          const url = await createCheckoutUrl(stripe, plan, i.user.id, owner);
+          await i.editReply(`Betaal voor "${plan.name}" via deze link: ${url}`);
+        } else if (i.commandName === "rol-verkopen") {
+          if (!stripe) { await i.reply({ content: "Betalen is nog niet ingesteld.", ...eph }); return; }
+          await i.deferReply(eph);
+          await i.editReply(`Koppel je Stripe-account via: ${await createOnboardingUrl(stripe, store, i.user.id)}`);
         } else if (i.commandName === "rol-status") {
           await i.reply({ content: roleStatus(store, i.guildId, i.user.id), ...eph });
         }

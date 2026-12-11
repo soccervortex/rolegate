@@ -50,3 +50,9 @@ Lokaal testen: `stripe listen --forward-to localhost:3000/stripe/webhook` (Strip
 - iDEAL kan niet zelf terugkerend afschrijven: Stripe zet bij een abonnement via iDEAL automatisch een SEPA-incasso op voor de volgende maanden.
 - De `success_url` en `cancel_url` staan op een Stripe-pagina; pas ze aan in `src/stripe.ts` naar je eigen pagina.
 - Stripe-pakket is vastgezet op versie 18 omdat nieuwere typeringen `payment_method_types` niet meer kennen.
+
+## Betalen en Stripe Connect
+
+- `/rol-kiezen` maakt een Stripe Checkout (abonnement per maand, iDEAL en card) en stuurt de link. De Stripe-prijs van een rol wordt bij het eerste gebruik aangemaakt.
+- `/rol-verkopen` geeft een onboarding-link voor een eigen Express-account. Rollen die iemand met zo'n account aanmaakt, betalen uit aan die verkoper; het platform houdt `PLATFORM_FEE_PERCENT` (standaard 10) als application fee.
+- Env vars: `STRIPE_SECRET_KEY` (test mode), `STRIPE_WEBHOOK_SECRET`, `DISCORD_BOT_TOKEN`, `DISCORD_CLIENT_ID`, optioneel `PLATFORM_FEE_PERCENT`, `CHECKOUT_SUCCESS_URL`, `CHECKOUT_CANCEL_URL`.
