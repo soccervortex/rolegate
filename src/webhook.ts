@@ -52,7 +52,7 @@ export function createApp(stripe: Stripe, secret: string, store: Store, roles: R
     try {
       event = stripe.webhooks.constructEvent(req.body, req.headers["stripe-signature"] as string, secret);
     } catch {
-      res.status(400).send("Ongeldige signatuur");
+      res.status(400).send("Invalid signature");
       return;
     }
     try {

@@ -6,7 +6,7 @@ import { createApp } from "./webhook";
 
 function env(name: string): string {
   const v = process.env[name];
-  if (!v) throw new Error(`Omgevingsvariabele ${name} ontbreekt (zie .env.example)`);
+  if (!v) throw new Error(`Environment variable ${name} is missing (see .env.example)`);
   return v;
 }
 
@@ -19,7 +19,7 @@ async function main() {
   if (stripe && process.env.STRIPE_WEBHOOK_SECRET) {
     const port = Number(process.env.PORT) || 3000;
     createApp(stripe, process.env.STRIPE_WEBHOOK_SECRET, store, bot.roles).listen(port, () =>
-      console.log(`Webhook luistert op poort ${port}`));
+      console.log(`Webhook listening on port ${port}`));
   }
 }
 

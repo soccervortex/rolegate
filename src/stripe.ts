@@ -12,7 +12,7 @@ export async function createPlanPrice(stripe: Stripe, name: string, priceCents: 
   return price.id;
 }
 
-/** Haalt de Stripe-prijs van een rol op, of maakt hem aan als hij nog niet bestaat. */
+/** Gets the Stripe price of a role, or creates it if it does not exist yet. */
 export async function ensurePlanPrice(stripe: Stripe, store: Store, plan: Plan) {
   if (plan.stripePriceId) return plan.stripePriceId;
   const id = await createPlanPrice(stripe, plan.name, plan.priceCents);
@@ -28,7 +28,7 @@ export function feePercent(): number {
 
 /** Maakt een abonnements-Checkout. Met een Connect-account (destination) gaat de application fee naar het platform. */
 export async function createCheckoutUrl(stripe: Stripe, plan: Plan, discordId: string, connectedAccountId?: string) {
-  if (!plan.stripePriceId) throw new Error("Rol heeft nog geen Stripe-prijs");
+  if (!plan.stripePriceId) throw new Error("Role has no Stripe price yet");
   const metadata = { discordId, planId: plan.id };
   const session = await stripe.checkout.sessions.create({
     mode: "subscription",

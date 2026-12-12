@@ -15,25 +15,25 @@ export function createBot(opts: {
   const client = new Client({ intents: [GatewayIntentBits.Guilds] });
 
   const commands = [
-    new SlashCommandBuilder().setName("rol-maken").setDescription("Maak een betaalde rol aan (beheerders)")
+    new SlashCommandBuilder().setName("role-create").setDescription("Create a paid role (admins)")
       .setDefaultMemberPermissions(PermissionFlagsBits.Administrator).setDMPermission(false)
-      .addStringOption((o) => o.setName("naam").setDescription("Rolnaam").setRequired(true))
-      .addNumberOption((o) => o.setName("prijs").setDescription("Prijs per maand in euro").setMinValue(0.5).setRequired(true))
-      .addRoleOption((o) => o.setName("rol").setDescription("Discord-rol bij betaling").setRequired(true)),
-    new SlashCommandBuilder().setName("rol-lijst").setDescription("Toon de beschikbare betaalde rollen").setDMPermission(false),
-    new SlashCommandBuilder().setName("rol-kiezen").setDescription("Kies een betaalde rol").setDMPermission(false)
-      .addStringOption((o) => o.setName("naam").setDescription("Naam van de rol").setRequired(true).setAutocomplete(true)),
-    new SlashCommandBuilder().setName("rol-verkopen").setDescription("Koppel je Stripe-account om zelf uitbetaald te krijgen").setDMPermission(false),
-    new SlashCommandBuilder().setName("rol-status").setDescription("Toon welke betaalde rol jij hebt").setDMPermission(false),
+      .addStringOption((o) => o.setName("name").setDescription("Role name").setRequired(true))
+      .addNumberOption((o) => o.setName("price").setDescription("Price per month in euros").setMinValue(0.5).setRequired(true))
+      .addRoleOption((o) => o.setName("role").setDescription("Discord role granted on payment").setRequired(true)),
+    new SlashCommandBuilder().setName("role-list").setDescription("Show the available paid roles").setDMPermission(false),
+    new SlashCommandBuilder().setName("role-choose").setDescription("Choose a paid role").setDMPermission(false)
+      .addStringOption((o) => o.setName("name").setDescription("Name of the role").setRequired(true).setAutocomplete(true)),
+    new SlashCommandBuilder().setName("role-sell").setDescription("Link your Stripe account to get paid out yourself").setDMPermission(false),
+    new SlashCommandBuilder().setName("role-status").setDescription("Show which paid role you have").setDMPermission(false),
   ].map((c) => c.toJSON());
 
   async function findGuild(roleId: string, guildId?: string) {
     if (guildId) return client.guilds.fetch(guildId);
-    // Oudere abonnementen zonder guildId: zoek de server waar de rol bestaat.
+    // Older subscriptions without a guildId: find the server where the role exists.
     for (const g of client.guilds.cache.values()) {
       if (g.roles.cache.has(roleId) || (await g.roles.fetch(roleId).catch(() => null))) return g;
     }
-    throw new Error(`Geen server gevonden voor rol ${roleId}`);
+    throw new Error(`No server found for role ${roleId}`);
   }
 
   const roles: RoleActions = {
@@ -61,33 +61,33 @@ export function createBot(opts: {
         if (!i.isChatInputCommand()) return;
         const eph = { flags: MessageFlags.Ephemeral } as const;
         if (!i.guildId) {
-          await i.reply({ embeds: [errorEmbed("Gebruik dit op een server.")], ...eph });
+          await i.reply({ embeds: [errorEmbed("Use this in a server.")], ...eph });
           return;
         }
-        if (i.commandName === "rol-maken") {
+        if (i.commandName === "role-create") {
           if (!i.memberPermissions?.has(PermissionFlagsBits.Administrator)) {
-            await i.reply({ embeds: [errorEmbed("Alleen beheerders.")], ...eph });
+            await i.reply({ embeds: [errorEmbed("Admins only.")], ...eph });
             return;
           }
-          await i.reply({ embeds: [infoEmbed("Rol aangemaakt", makeRole(store, i.guildId, i.options.getString("naam", true),
-            i.options.getNumber("prijs", true), i.options.getRole("rol", true).id, i.user.id))], ...eph });
-        } else if (i.commandName === "rol-lijst") {
-          await i.reply({ embeds: [infoEmbed("Beschikbare rollen", listRoles(store, i.guildId))], ...eph });
-        } else if (i.commandName === "rol-kiezen") {
-          if (!stripe) { await i.reply({ embeds: [errorEmbed("Betalen is nog niet ingesteld.")], ...eph }); return; }
-          const plan = choosePlan(store, i.guildId, i.user.id, i.options.getString("naam", true));
-          if (!plan) { await i.reply({ embeds: [errorEmbed("Die rol bestaat niet. Gebruik /rol-lijst om de rollen te zien.")], ...eph }); return; }
+          await i.reply({ embeds: [infoEmbed("Role created", makeRole(store, i.guildId, i.options.getString("name", true),
+            i.options.getNumber("price", true), i.options.getRole("role", true).id, i.user.id))], ...eph });
+        } else if (i.commandName === "role-list") {
+          await i.reply({ embeds: [infoEmbed("Available roles", listRoles(store, i.guildId))], ...eph });
+        } else if (i.commandName === "role-choose") {
+          if (!stripe) { await i.reply({ embeds: [errorEmbed("Payments are not set up yet.")], ...eph }); return; }
+          const plan = choosePlan(store, i.guildId, i.user.id, i.options.getString("name", true));
+          if (!plan) { await i.reply({ embeds: [errorEmbed("That role does not exist. Use /role-list to see the roles.")], ...eph }); return; }
           await i.deferReply(eph);
           await ensurePlanPrice(stripe, store, plan);
           const owner = plan.ownerDiscordId ? store.getAccount(plan.ownerDiscordId) : undefined;
           const url = await createCheckoutUrl(stripe, plan, i.user.id, owner);
           await i.editReply({ embeds: [checkoutEmbed(plan.name, url)] });
-        } else if (i.commandName === "rol-verkopen") {
-          if (!stripe) { await i.reply({ embeds: [errorEmbed("Betalen is nog niet ingesteld.")], ...eph }); return; }
+        } else if (i.commandName === "role-sell") {
+          if (!stripe) { await i.reply({ embeds: [errorEmbed("Payments are not set up yet.")], ...eph }); return; }
           await i.deferReply(eph);
           await i.editReply({ embeds: [onboardingEmbed(await createOnboardingUrl(stripe, store, i.user.id))] });
-        } else if (i.commandName === "rol-status") {
-          await i.reply({ embeds: [infoEmbed("Jouw rol", roleStatus(store, i.guildId, i.user.id))], ...eph });
+        } else if (i.commandName === "role-status") {
+          await i.reply({ embeds: [infoEmbed("Your role", roleStatus(store, i.guildId, i.user.id))], ...eph });
         }
       } catch (e) {
         console.error(e);

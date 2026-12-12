@@ -29,7 +29,7 @@ test("checkout.session.completed geeft rol, betaling mislukt trekt in", async ()
   assert.equal(store.byCustomer("cus_1").length, 0);
 });
 
-test("customer.subscription.deleted trekt rol in", async () => {
+test("customer.subscription.deleted revokes the role", async () => {
   const { store, calls, roles } = setup();
   await handleEvent(ev("checkout.session.completed", {
     customer: "cus_2", subscription: "sub_2", metadata: { discordId: "u2", planId: "p1" },
@@ -38,7 +38,7 @@ test("customer.subscription.deleted trekt rol in", async () => {
   assert.equal(calls[1], "revoke:u2:role1");
 });
 
-test("webhook weigert ongeldige signatuur", async () => {
+test("webhook rejects an invalid signature", async () => {
   const { store, roles } = setup();
   const app = createApp(new Stripe("sk_test_x"), "whsec_test", store, roles);
   const server = app.listen(0);
@@ -50,7 +50,7 @@ test("webhook weigert ongeldige signatuur", async () => {
   assert.equal(r.status, 400);
 });
 
-test("rol wordt uitgedeeld in de server van het plan", async () => {
+test("role is granted in the guild of the plan", async () => {
   const store = new Store();
   store.addPlan({ ...plan, id: "p2", guildId: "g42" });
   const calls: string[] = [];
@@ -64,7 +64,7 @@ test("rol wordt uitgedeeld in de server van het plan", async () => {
   assert.deepEqual(calls, ["grant:u3:role1:g42"]);
 });
 
-test("bot heeft geen vaste guild-ID nodig", async () => {
+test("bot needs no fixed guild ID", async () => {
   const { createBot } = await import("../src/bot");
   const bot = createBot({ token: "x", clientId: "c", stripe: new Stripe("sk_test_x"), store: new Store() });
   assert.ok(bot.roles);

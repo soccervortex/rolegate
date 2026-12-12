@@ -40,8 +40,8 @@ Lokaal testen: `stripe listen --forward-to localhost:3000/stripe/webhook` (Strip
 
 ## Gebruik
 
-- `/rol-maken naam prijs rol` (alleen beheerders): maakt een Stripe-product en maandprijs in EUR en slaat de koppeling op.
-- `/rol-kiezen`: toont knoppen per betaalde rol. Een klik geeft een privelink naar Stripe Checkout (iDEAL) met het Discord-ID als metadata.
+- `/role-create name price role` (alleen beheerders): maakt een Stripe-product en maandprijs in EUR en slaat de koppeling op.
+- `/role-choose`: toont knoppen per betaalde rol. Een klik geeft een privelink naar Stripe Checkout (iDEAL) met het Discord-ID als metadata.
 
 ## Opmerkingen
 
@@ -53,6 +53,6 @@ Lokaal testen: `stripe listen --forward-to localhost:3000/stripe/webhook` (Strip
 
 ## Betalen en Stripe Connect
 
-- `/rol-kiezen` maakt een Stripe Checkout (abonnement per maand, iDEAL en card) en stuurt de link. De Stripe-prijs van een rol wordt bij het eerste gebruik aangemaakt.
-- `/rol-verkopen` geeft een onboarding-link voor een eigen Express-account. Rollen die iemand met zo'n account aanmaakt, betalen uit aan die verkoper; het platform houdt `PLATFORM_FEE_PERCENT` (standaard 10) als application fee.
+- `/role-choose` maakt een Stripe Checkout (abonnement per maand, iDEAL en card) en stuurt de link. De Stripe-prijs van een rol wordt bij het eerste gebruik aangemaakt.
+- `/role-sell` geeft een onboarding-link voor een eigen Express-account. Rollen die iemand met zo'n account aanmaakt, betalen uit aan die verkoper; het platform houdt `PLATFORM_FEE_PERCENT` (standaard 10) als application fee.
 - Env vars: `STRIPE_SECRET_KEY` (test mode), `STRIPE_WEBHOOK_SECRET`, `DISCORD_BOT_TOKEN`, `DISCORD_CLIENT_ID`, optioneel `PLATFORM_FEE_PERCENT`, `CHECKOUT_SUCCESS_URL`, `CHECKOUT_CANCEL_URL`.
