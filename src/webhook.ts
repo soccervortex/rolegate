@@ -16,7 +16,19 @@ export async function handleEvent(event: Stripe.Event, store: Store, roles: Role
       const planId = s.metadata?.planId;
       const customerId = typeof s.customer === "string" ? s.customer : s.customer?.id;
       const plan = planId ? store.getPlan(planId) : undefined;
-      if (!discordId || !customerId || !plan) return false;
+      if (!discordId || !customerId || !plan) {
+        // Metadata missing, or a planId that is not one of ours: this event
+        // did not come from one of our own Checkout sessions. A webhook
+        // endpoint or key shared with another Stripe account would look
+        // exactly like this -- silently nothing, forever -- so it is worth
+        // shouting about instead of just returning false.
+        console.warn(
+          "RoleGate webhook: checkout.session.completed genegeerd (sessie %s, metadata planId=%s discordId=%s) " +
+            "-- geen van onze eigen plannen. Check of deze webhook of sleutel ook voor een ander account draait.",
+          s.id, planId ?? "(geen)", discordId ?? "(geen)",
+        );
+        return false;
+      }
       const sub = typeof s.subscription === "string" ? s.subscription : s.subscription?.id;
       store.upsertMember({ discordId, customerId, planId: plan.id, subscriptionId: sub });
       await roles.grant(discordId, plan.discordRoleId, plan.guildId);

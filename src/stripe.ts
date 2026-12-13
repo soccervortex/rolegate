@@ -21,6 +21,42 @@ export async function ensurePlanPrice(stripe: Stripe, store: Store, plan: Plan) 
   return id;
 }
 
+/** "live", "test", or "onbekend" -- never the key itself, just what mode it runs in. */
+export function keyMode(secretKey: string): "live" | "test" | "onbekend" {
+  if (secretKey.startsWith("sk_live_") || secretKey.startsWith("rk_live_")) return "live";
+  if (secretKey.startsWith("sk_test_") || secretKey.startsWith("rk_test_")) return "test";
+  return "onbekend";
+}
+
+/** Logs a warning if none of this key's webhook endpoints for `webhookPath`
+ * listen for `checkout.session.completed` -- the one thing a paid role
+ * depends on. Never throws: a webhook that cannot list its own endpoints
+ * (a restricted key, a network hiccup) should not stop the bot starting. */
+export async function warnIfCheckoutEventMissing(stripe: Stripe, webhookPath = "/stripe/webhook") {
+  try {
+    const endpoints = await stripe.webhookEndpoints.list({ limit: 100 });
+    const relevant = endpoints.data.filter((e) => e.url.endsWith(webhookPath));
+    if (relevant.length === 0) {
+      console.warn(
+        "RoleGate: geen Stripe-webhookendpoint gevonden dat op %s eindigt. " +
+          "checkout.session.completed komt dan nooit aan en rollen worden nooit toegekend.",
+        webhookPath,
+      );
+      return;
+    }
+    const covered = relevant.some((e) => e.enabled_events.includes("checkout.session.completed") || (e.enabled_events as unknown as string[]).includes("*"));
+    if (!covered) {
+      console.warn(
+        "RoleGate: het Stripe-webhookendpoint voor %s luistert niet naar checkout.session.completed " +
+          "(events: %s). Rollen worden daardoor nooit toegekend na een betaling.",
+        webhookPath, relevant.flatMap((e) => e.enabled_events).join(", ") || "(geen)",
+      );
+    }
+  } catch (e) {
+    console.warn("RoleGate: kon webhookconfiguratie niet checken (%s). Dit is alleen een diagnose, geen fout.", (e as Error).message);
+  }
+}
+
 export function feePercent(): number {
   const n = Number(process.env.PLATFORM_FEE_PERCENT ?? 10);
   return Number.isFinite(n) && n >= 0 && n <= 100 ? n : 10;

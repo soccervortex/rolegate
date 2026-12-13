@@ -64,6 +64,26 @@ test("role is granted in the guild of the plan", async () => {
   assert.deepEqual(calls, ["grant:u3:role1:g42"]);
 });
 
+test("an event for an unknown plan is logged, not swallowed silently", async () => {
+  const { store, calls, roles } = setup();
+  const warnings: unknown[][] = [];
+  const original = console.warn;
+  console.warn = (...args: unknown[]) => warnings.push(args);
+  let handled: boolean;
+  try {
+    handled = await handleEvent(ev("checkout.session.completed", {
+      id: "cs_test_1", customer: "cus_9", subscription: "sub_9",
+      metadata: { discordId: "u9", planId: "not-ours" },
+    }), store, roles);
+  } finally {
+    console.warn = original;
+  }
+  assert.equal(handled, false);
+  assert.deepEqual(calls, []);
+  assert.equal(warnings.length, 1);
+  assert.match(String(warnings[0][0]), /geen van onze eigen plannen/);
+});
+
 test("bot needs no fixed guild ID", async () => {
   const { createBot } = await import("../src/bot");
   const bot = createBot({ token: "x", clientId: "c", stripe: new Stripe("sk_test_x"), store: new Store() });
